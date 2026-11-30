@@ -6,7 +6,7 @@ here and nowhere else:
   * `calls`    -- `load_trajectory`: any agent's log as ordered `(name, args, result, ok)` calls;
                   `call_cwds`, `tool_usage`, `strip_rtk_prefix`;
   * `catalog`  -- the tool list a session loaded, from whichever source the agent publishes;
-  * `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`, `grok`, `hermes`,
+  * `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`, `grok`, `hermes`, `kimi`,
                   `opencode`, `pi` -- each agent's own session file: usage, metadata,
                   prompt-turns, and the conversions that let the readers above handle it.
 
@@ -41,6 +41,9 @@ from .grok import (grok_json_reply, grok_prompt_count, grok_result, grok_session
 from .hermes import (hermes_export, hermes_find_session, hermes_prompt_count, hermes_result,
                      hermes_row_usage, hermes_session_info, hermes_session_row,
                      hermes_session_to_claude, hermes_session_usage, hermes_tool)
+from .kimi import (kimi_history, kimi_home, kimi_log_head, kimi_prompt_count, kimi_prompt_turns,
+                   kimi_session_cwd, kimi_session_to_claude, kimi_session_usage, kimi_tool_catalog,
+                   kimi_tool_usage, kimi_transcript)
 from .opencode import (opencode_prompt_count, opencode_run_reply, opencode_session_info,
                        opencode_session_to_claude, opencode_session_usage)
 from .pi import (pi_active_branch, pi_json_reply, pi_prompt_count, pi_session_header,
@@ -70,6 +73,9 @@ __all__ = [
     "hermes_export", "hermes_find_session", "hermes_prompt_count", "hermes_result",
     "hermes_row_usage", "hermes_session_info", "hermes_session_row", "hermes_session_to_claude",
     "hermes_session_usage", "hermes_tool",
+    "kimi_history", "kimi_home", "kimi_log_head", "kimi_prompt_count", "kimi_prompt_turns",
+    "kimi_session_cwd", "kimi_session_to_claude", "kimi_session_usage", "kimi_tool_catalog",
+    "kimi_tool_usage", "kimi_transcript",
     "opencode_prompt_count", "opencode_run_reply", "opencode_session_info",
     "opencode_session_to_claude", "opencode_session_usage",
     "pi_active_branch", "pi_json_reply", "pi_prompt_count", "pi_session_header",

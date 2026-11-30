@@ -208,6 +208,8 @@ class LiveController:
             self._record_error()
         # Not while an import of earlier sessions runs: it folds these once it is done.
         fold.spawn_fold(self.ctx, fold.pending_sessions(self.ctx, exclude=(self.sid,)))
+        if self.host.watch_at_start(self.p, self.ctx.env):
+            self.ctx.spawn(["fold", "--watch", "--session", self.sid], "fold.log")
         return merge_outputs(*outputs)
 
     def _record_error(self):
@@ -300,12 +302,30 @@ class LiveController:
         s["turn"] = None
         return summary
 
+    def _prompt_microskills(self, s):
+        if not self.host.prompt_microskills or self.cfg.microskills == "off" \
+                or s.get("prompt_injected"):
+            return []
+        s["prompt_injected"] = True
+        inj = self.store.read("injection.json") or {}
+        text = inj.get("rendered") or ""
+        if not text:
+            return []
+        self._log("inject", chars=len(text), source="prompt")
+        s["injected_chars"] = len(text)
+        s["injected_text"] = text
+        if "rendered_ids" in inj:
+            s["injected_ids"] = list(inj["rendered_ids"])
+        return [self.host.context("UserPromptSubmit", text)]
+
     def user_prompt(self):
+        s = self._session()
+        outputs = self._prompt_microskills(s)
         if self.cfg.loopguard == "off" and not (self.cfg.repomap == "on"
                                              and self.host.prompt_context):
-            return {}
-        s = self._session()
-        outputs = []
+            if outputs:
+                self._save(s)
+            return merge_outputs(*outputs) if outputs else {}
         if self.cfg.repomap == "on" and self.host.prompt_context and not s.get("repomap_done"):
             # Once per session, on its first prompt: a map ranked toward what the prompt names.
             s["repomap_done"] = True

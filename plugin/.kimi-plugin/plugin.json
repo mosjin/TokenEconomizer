@@ -1,0 +1,41 @@
+{
+  "name": "tokeneconomizer",
+  "description": "Repository micro-skills and session token accounting for Kimi Code.",
+  "author": {
+    "name": "TokenEconomizer authors"
+  },
+  "homepage": "https://github.com/microsoft/TokenEconomizer",
+  "license": "MIT",
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 15
+    },
+    {
+      "event": "UserPromptSubmit",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 10
+    },
+    {
+      "event": "PostToolUse",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 60
+    },
+    {
+      "event": "PostToolUseFailure",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 60
+    },
+    {
+      "event": "Stop",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 10
+    },
+    {
+      "event": "SessionEnd",
+      "command": "python -X utf8 \"./scripts/te_bootstrap.py\" hook --host kimi",
+      "timeout": 10
+    }
+  ]
+}

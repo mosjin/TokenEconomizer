@@ -105,9 +105,13 @@ def merge_outputs(*outputs):
             elif k == "hookSpecificOutput" and out.get(k):
                 a = out[k].get("additionalContext") or ""
                 b = v.get("additionalContext") or ""
+                a_message = out[k].get("message") or ""
+                b_message = v.get("message") or ""
                 out[k] = dict(out[k], **v)
                 if a and b:
                     out[k]["additionalContext"] = a + "\n\n" + b
+                if a_message and b_message:
+                    out[k]["message"] = a_message + "\n\n" + b_message
             else:
                 out[k] = v
     return out
@@ -122,6 +126,7 @@ class Host:
     end_run = "Press Ctrl+C to end the run."
     # Whether context returned from UserPromptSubmit reaches the model (verified per host).
     prompt_context = False
+    prompt_microskills = False
 
     def session_id(self, p):
         return str(p.get("session_id") or "")
@@ -176,6 +181,9 @@ class Host:
                 "the user to act on; it does not change your task.")
 
     def headless(self, env, transcript=None):
+        return False
+
+    def watch_at_start(self, p, env):
         return False
 
     def tool_call(self, p):
@@ -1199,7 +1207,23 @@ def _ancestor_args(limit=4):
     import subprocess
     out, pid = [], os.getppid()
     if os.name == "nt":
-        return out  # no `ps` there; Copilot's `-p` is then not told apart (a notice is kept)
+        script = (
+            f"$p={int(pid)}; for($i=0; $i -lt {int(limit)} -and $p -gt 0; $i++){{"
+            "$proc=Get-CimInstance Win32_Process -Filter \"ProcessId=$p\"; "
+            "if($null -eq $proc){break}; "
+            "Write-Output ($proc.ProcessId.ToString()+' '+$proc.CommandLine); "
+            "$p=$proc.ParentProcessId}")
+        try:
+            result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script],
+                                    capture_output=True, encoding="utf-8", errors="replace",
+                                    timeout=5)
+            for line in result.stdout.splitlines():
+                _, _, args = line.partition(" ")
+                if args.strip():
+                    out.append(args.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return out
     for _ in range(limit):
         if pid <= 1:
             break
@@ -1317,9 +1341,64 @@ class Droid(Host):
         return folder == os.path.abspath(root).replace("\\", "-").replace("/", "-")
 
 
+class Kimi(Host):
+    """Kimi Code CLI hooks and sessions under `$KIMI_CODE_HOME/sessions`."""
+    name = "kimi"
+    prompt_context = True
+    prompt_microskills = True
+    relays_notices = True
+    interrupt = "Press Esc to interrupt it."
+    keeps_history = True
+
+    def context(self, event, text):
+        return {"hookSpecificOutput": {"hookEventName": event, "message": text}}
+
+    def notice(self, text):
+        return {"message": text}
+
+    def turn_key(self, p):
+        return str(p.get("turn_id") or "")
+
+    def env_session_id(self, env):
+        return str(env.get("TE_SESSION_ID") or env.get("KIMI_CODE_SESSION_ID") or "")
+
+    def transcript(self, p):
+        return p.get("transcript_path") or trace.kimi_transcript(self.session_id(p))
+
+    def headless(self, env, transcript=None):
+        return any("kimi" in args.lower() and _PROMPT_FLAG.search(args)
+                   for args in _ancestor_args())
+
+    def watch_at_start(self, p, env):
+        return True
+
+    def mechanism_trace(self, transcript_path, workdir):
+        out = os.path.join(workdir, "kimi_trace.jsonl")
+        n = trace.kimi_session_to_claude(transcript_path, out)
+        return out if n is not None else None
+
+    def session_usage(self, transcript_path):
+        return trace.kimi_session_usage(transcript_path)
+
+    def prompt_count(self, transcript_path):
+        return trace.kimi_prompt_count(transcript_path)
+
+    def history(self, env, extra_dirs=()):
+        return trace.kimi_history(env)
+
+    def log_head(self, path):
+        return trace.kimi_log_head(path)
+
+    def safe_session_id(self, sid):
+        return trace.claude_safe_session_id(sid)
+
+    def prompt_turns(self, path):
+        return trace.kimi_prompt_turns(path)
+
+
 HOSTS = {"claude": ClaudeCode, "codex": Codex, "copilot": Copilot, "droid": Droid,
          "opencode": OpenCode, "pi": Pi, "cursor": Cursor, "hermes": Hermes, "grok": Grok,
-         "antigravity": Antigravity}
+         "antigravity": Antigravity, "kimi": Kimi}
 
 
 def default_host(env=None, recent=None):
@@ -1330,6 +1409,8 @@ def default_host(env=None, recent=None):
     env = os.environ if env is None else env
     if env.get("TE_HOST") in HOSTS:
         return env["TE_HOST"]
+    if env.get("KIMI_CODE_SESSION_ID") or env.get("KIMI_CODE_WORKSPACE_ID"):
+        return "kimi"
     if env.get("CLAUDECODE") == "1":
         return "claude"
     if env.get("COPILOT_CLI") == "1":
@@ -1349,6 +1430,9 @@ def detect(payload, env=None, hint=None):
     """The adapter for this hook call: an explicit `hint`, else inferred from the payload."""
     if hint in HOSTS:
         return HOSTS[hint]()
+    if ((payload or {}).get("client_type") == "kimi_code_cli"
+            or (env or {}).get("KIMI_CODE_SESSION_ID")):
+        return Kimi()
     if (payload or {}).get("conversationId") and "/antigravity" in str(
             payload.get("transcriptPath") or "").replace("\\", "/"):
         return Antigravity()

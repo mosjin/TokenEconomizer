@@ -704,6 +704,12 @@ def cmd_config(args):
 def cmd_fold(args):
     # A session is folded into the repository it is pinned to, wherever `--cwd` points.
     ctx = _session_ctx(args, (args.session or [None])[0])
+    if args.watch:
+        if not args.session:
+            print("fold --watch needs --session SESSION_ID")
+            return 2
+        fold.watch_session(ctx, args.session[0])
+        return 0
     sids = args.session or fold.pending_sessions(ctx)
     for sid in sids:
         rec = fold.fold_session(ctx, sid)
@@ -1028,6 +1034,7 @@ def build_parser():
     p.set_defaults(fn=cmd_config)
     p = add("fold")
     p.add_argument("--session", action="append")
+    p.add_argument("--watch", action="store_true")
     p.add_argument("--verbose", action="store_true")
     p.set_defaults(fn=cmd_fold)
     p = add("judge")

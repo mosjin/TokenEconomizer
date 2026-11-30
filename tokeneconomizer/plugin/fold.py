@@ -616,6 +616,28 @@ def pending_sessions(ctx, exclude=(), stale_s=STALE_S, now=None):
     return [sid for _, sid in sorted(out)]
 
 
+def watch_session(ctx, session_id):
+    """Fold a Kimi session when its process releases the session lock."""
+    lock = os.path.join(trace.kimi_home(ctx.env), "locks", "sessions", session_id + ".lock")
+    deadline = time.time() + 24 * 3600
+    for _ in range(100):
+        if os.path.exists(lock):
+            break
+        time.sleep(0.1)
+    else:
+        return None
+    while os.path.exists(lock) and time.time() < deadline:
+        time.sleep(0.5)
+    if os.path.exists(lock):
+        return None
+    time.sleep(0.2)
+    sess_name = os.path.join("sessions", f"{session_id}.json")
+    sess = ctx.store.read(sess_name) or {}
+    sess["ended"] = time.time()
+    ctx.store.write(sess_name, sess)
+    return fold_session(ctx, session_id)
+
+
 def spawn_fold(ctx, session_ids):
     """Fold sessions in a detached process (inline when TE_FOLD_SYNC=1, for tests). Not while
     an import of earlier sessions is under way: it folds them once it is done."""

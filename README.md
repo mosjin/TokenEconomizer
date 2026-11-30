@@ -69,7 +69,7 @@ mechanisms:
   itself.
 
 TokenEconomizer is a plugin for **Claude Code**, **Codex**, the **GitHub Copilot CLI** and **Pi**,
-with experimental support for **opencode**, **Cursor Agent**, **Grok Build**, **Hermes Agent**,
+with experimental support for **Kimi Code**, **opencode**, **Cursor Agent**, **Grok Build**, **Hermes Agent**,
 the **Antigravity CLI** and **Factory Droid**. Each italic
 letter above is a setting, shown with its default ([Settings](#settings)), and each mechanism can be turned on or
 off. The plugin announces each action in one line, and if any part of it fails, your session
@@ -146,6 +146,19 @@ codex plugin add tokeneconomizer@tokeneconomizer
 Start `codex`, choose **Trust and continue** for the folder, then at **Hooks need review**
 choose **Trust all and continue**. The hooks take effect from your next Codex session, so quit
 (`/exit`), start `codex` again, and check with `$tokeneconomizer:status`.
+
+**Kimi Code** (experimental: micro-skills and token-based session cost; no tool pruning)
+
+```sh
+python scripts/build_plugin.py
+```
+
+In the Kimi TUI, run `/plugins install <absolute-path-to-dist/marketplace/tokeneconomizer>`, then
+`/reload` or start a new session. Kimi has no project-local tool switch: its user-level `[tools]`
+setting would affect every repository, and permission rules do not remove tool schemas, so
+automatic tool pruning stays off. The ledger records token usage and effective tokens from Kimi's
+`usage.record` events, not an invented dollar price. Headless `kimi -p` sessions are folded when
+their session lock is released; interactive sessions use `SessionEnd`.
 
 **GitHub Copilot in VS Code**
 

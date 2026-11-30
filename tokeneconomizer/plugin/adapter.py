@@ -130,6 +130,8 @@ class LiveAdapter:
         observed = set(self.tool_usage(transcript))
         if self.host.name == "claude":
             observed |= trace.claude_deferred_tools(transcript)
+        elif self.host.name == "kimi":
+            observed |= trace.kimi_tool_catalog(transcript)
         elif self.host.name == "copilot":
             # Some builds record the request's tool list in `session.usage_checkpoint`.
             observed |= set(trace.parse_tool_names_copilot(

@@ -50,6 +50,9 @@ so no extra API key is needed and the call is billed where the session is:
     `TE_DROID_SIDECALL=1`): Droid writes a session log of its own for the call, and cannot be
     left with no tool at all. Its usage is read from the call's result or from the settings file
     beside that log.
+  * Kimi Code: `kimi --agent-file <temporary agent> --skills-dir <empty> -p --output-format
+    stream-json`. The agent's `tools: []` removes every tool, and the session's own
+    `usage.record` records the call's cost.
 
 Every side call but Hermes's runs with `TE_SIDECALL=1`, which the plugin's hook entry point treats as "do
 nothing": without it the nested agent would run this plugin's hooks and recurse. A call that
@@ -987,6 +990,44 @@ def droid_call(prompt, model="", cli="droid", timeout=TIMEOUT_S):
     return text, eff
 
 
+def kimi_call(prompt, model="", cli="kimi", timeout=TIMEOUT_S):
+    """A text-only Kimi completion with an explicit empty tool allowlist."""
+    with tempfile.TemporaryDirectory(prefix="te-side-", ignore_cleanup_errors=True) as cwd:
+        agent = os.path.join(cwd, "agent.md")
+        skills = os.path.join(cwd, "skills")
+        os.makedirs(skills)
+        with open(agent, "w", encoding="utf-8") as fh:
+            fh.write("---\nname: te-sidecall\ndescription: Text-only TokenEconomizer call\n"
+                     "tools: []\n---\n\nAnswer with text only. Do not call any tool. "
+                     "Your entire reply is the answer.\n")
+        cmd = [*program(cli), "--agent-file", agent, "--skills-dir", skills]
+        if model:
+            cmd += ["--model", model]
+        cmd += ["-p", prompt, "--output-format", "stream-json"]
+        out = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
+                             timeout=timeout, env=_env(), cwd=cwd, stdin=subprocess.DEVNULL)
+    text, sid = "", ""
+    for line in (out.stdout or "").splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        if ev.get("role") == "assistant" and isinstance(ev.get("content"), str):
+            text = ev["content"]
+        elif ev.get("type") == "session.resume_hint":
+            sid = str(ev.get("session_id") or sid)
+    if not text:
+        _no_reply("kimi", out)
+    usage = trace.kimi_session_usage(trace.kimi_transcript(sid)) if sid else None
+    eff = None
+    if usage and usage.get("requests"):
+        usage["model"] = usage.get("model") or model or "kimi"
+        eff, _ = accounting.effective(usage)
+    return text, eff
+
+
 # The command each agent's side calls run, as the notices name it; the rest run `<agent> -p`.
 _CALLS = {"codex": "codex exec", "droid": "droid exec", "opencode": "opencode run",
           "cursor": "cursor-agent -p", "hermes": "hermes chat"}
@@ -1018,6 +1059,9 @@ def runner_for(host_name, config, role=None):
 def _host_call(host_name, config):
     if host_name in NO_SIDE_CALLS:
         return None
+    if host_name == "kimi":
+        model = getattr(config, "kimi_paid_model", "")
+        return lambda prompt, _m="agent": kimi_call(prompt, model=model)
     model = getattr(config, f"{host_name}_paid_model", "") or config.paid_model
     effort = getattr(config, f"{host_name}_paid_effort", "")
     kw = {"effort": effort} if effort else {}
